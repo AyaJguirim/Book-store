@@ -41,4 +41,4 @@ fail() { echo "[KO] $1"; FAILS=$((FAILS+1)); }
   if [ "$FAILS" -eq 0 ]; then echo "RESULT: PASSED"; else echo "RESULT: FAILED"; fi
 } 2>&1 | tee "$RESULT"
 
-[ "$FAILS" -eq 0 ]
+grep -q "^RESULT: PASSED" "$RESULT"
