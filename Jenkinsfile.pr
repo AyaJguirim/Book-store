@@ -1,6 +1,6 @@
 // Pipeline 1 : Build & Smoke sur Pull Request vers dev
 // 7 stages : Checkout, Setup, Build, Run (Docker), Smoke Test, Archive Artifacts, Cleanup
-// Jenkins tourne dans un conteneur Linux : les commandes passent par sh.
+// Jenkins tourne sous Windows : les commandes passent par bat, les scripts par Git Bash.
 
 import groovy.transform.Field
 
@@ -30,6 +30,8 @@ pipeline {
 
     environment {
         NODE_VERSION = '20'
+        // Git Bash en tete du PATH (et non le bash de WSL)
+        PATH = "C:\\Program Files\\Git\\bin;C:\\Program Files\\Git\\usr\\bin;${env.PATH}"
     }
 
     stages {
@@ -40,7 +42,7 @@ pipeline {
                     track('Checkout') {
                         echo '>>> [1/7] Checkout : recuperation du code de la Pull Request'
                         checkout scm
-                        sh 'git log -1 --oneline'
+                        bat 'git log -1 --oneline'
                     }
                 }
             }
@@ -54,10 +56,10 @@ pipeline {
                         // tag unique pour les images et conteneurs de ce build
                         env.IMG_TAG = "pr${env.CHANGE_ID ?: 'x'}-b${env.BUILD_NUMBER}"
                         echo "Tag des images : ${env.IMG_TAG} (Node ${env.NODE_VERSION})"
-                        sh 'docker --version'
-                        sh 'bash --version | head -1'
-                        sh 'rm -rf artifacts'
-                        sh 'mkdir -p artifacts'
+                        bat 'docker --version'
+                        bat 'bash --version'
+                        bat 'if exist artifacts rmdir /s /q artifacts'
+                        bat 'mkdir artifacts'
                     }
                 }
             }
@@ -68,7 +70,7 @@ pipeline {
                 script {
                     track('Build') {
                         echo '>>> [3/7] Build : construction des images API et web'
-                        sh "bash ci/build.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
+                        bat "bash ci/build.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
                     }
                 }
             }
@@ -79,7 +81,7 @@ pipeline {
                 script {
                     track('Run (Docker)') {
                         echo '>>> [4/7] Run (Docker) : lancement de l API et du front sur un reseau Docker'
-                        sh "bash ci/run.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
+                        bat "bash ci/run.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
                     }
                 }
             }
@@ -90,7 +92,7 @@ pipeline {
                 script {
                     track('Smoke Test') {
                         echo '>>> [5/7] Smoke Test : 4 verifications (code de sortie 0 = PASSED, 1 = FAILED)'
-                        sh "bash ci/smoke_test.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
+                        bat "bash ci/smoke_test.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
                     }
                 }
             }
@@ -112,7 +114,7 @@ pipeline {
                 script {
                     track('Cleanup') {
                         echo '>>> [7/7] Cleanup : suppression des conteneurs et du reseau'
-                        sh "bash ci/cleanup.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
+                        bat "bash ci/cleanup.sh ${env.NODE_VERSION} ${env.IMG_TAG}"
                     }
                 }
             }
@@ -125,7 +127,7 @@ pipeline {
                 // 1. nettoyage de securite, meme si le pipeline a echoue avant le stage Cleanup
                 if (env.IMG_TAG) {
                     try {
-                        sh(script: "bash ci/cleanup.sh ${env.NODE_VERSION} ${env.IMG_TAG}", returnStatus: true)
+                        bat(script: "bash ci/cleanup.sh ${env.NODE_VERSION} ${env.IMG_TAG}", returnStatus: true)
                     } catch (e) {
                         echo "Nettoyage de securite impossible : ${e}"
                     }
@@ -150,7 +152,6 @@ pipeline {
                 }
                 lines << '------------------------------------------'
                 lines << "STATUT GLOBAL : ${overall}"
-                sh 'mkdir -p artifacts'
                 writeFile file: 'artifacts/pipeline_report.txt', text: lines.join('\n') + '\n'
 
                 // 3. archivage (y compris en cas d'echec)
